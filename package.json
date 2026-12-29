@@ -1,0 +1,32 @@
+{
+  "name": "minibento",
+  "version": "0.1.0",
+  "description": "Normalized multi-venue market data ingestion, Parquet storage, replay & usage-metering engine inspired by Databento.",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/index.js",
+    "dev": "tsx watch src/index.ts",
+    "bench": "tsx src/bench/benchmark.ts",
+    "test": "node --import tsx --test tests/*.test.ts",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@duckdb/node-api": "2.0.1-r.2",
+    "@fastify/static": "^11.0.0",
+    "fastify": "^5.12.10",
+    "hyparquet-writer": "^0.18.12",
+    "hysnappy": "^1.1.1",
+    "ws": "^8.23.4"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "@types/ws": "^8.5.13",
+    "tsx": "^4.19.0",
+    "typescript": "^5.7.0"
+  }
+}

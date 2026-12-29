@@ -1,0 +1,1283 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MiniBento</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #090b0e;
+      --surface: #0d1014;
+      --surface-2: #12161c;
+      --surface-3: #181d25;
+      --border: #1e242d;
+      --border-strong: #2d3542;
+      --text: #dce2ea;
+      --text-dim: #8b94a3;
+      --text-faint: #555e6d;
+      --buy: #3fb950;
+      --buy-bg: rgba(63, 185, 80, 0.10);
+      --sell: #f85149;
+      --sell-bg: rgba(248, 81, 73, 0.10);
+      --cb: #79b8ff;
+      --bn: #d29922;
+      --warn: #d29922;
+      --mono: 'Cascadia Code', 'Cascadia Mono', 'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+      scrollbar-width: thin;
+      scrollbar-color: #28303c #090b0e;
+    }
+
+    *::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+
+    *::-webkit-scrollbar-track {
+      background: var(--bg);
+      border-left: 1px solid var(--border);
+    }
+
+    *::-webkit-scrollbar-thumb {
+      background: #28303c;
+      border: 2px solid var(--bg);
+      border-radius: 4px;
+    }
+
+    *::-webkit-scrollbar-thumb:hover {
+      background: #3a4556;
+    }
+
+    *::-webkit-scrollbar-corner {
+      background: var(--bg);
+    }
+
+    html, body {
+      margin: 0;
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      font-size: 12px;
+      line-height: 1.4;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    body {
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .mono {
+      font-family: var(--mono);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* ── Top Telemetry Bar ─────────────────────────────────────── */
+    .topbar {
+      height: 40px;
+      flex: 0 0 40px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 0 12px;
+      gap: 12px;
+      overflow-x: auto;
+    }
+
+    .brand-group {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+
+    .logo {
+      font-family: var(--mono);
+      font-weight: 700;
+      font-size: 13px;
+      letter-spacing: -0.02em;
+      color: #f0f4f8;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .logo-mark {
+      display: inline-grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 2px;
+      width: 12px;
+      height: 12px;
+    }
+
+    .logo-mark i {
+      display: block;
+      background: #dce2ea;
+    }
+
+    .logo-mark i:nth-child(2) { background: var(--text-faint); }
+    .logo-mark i:nth-child(3) { background: var(--buy); }
+
+    .schema-ver {
+      font-family: var(--mono);
+      font-size: 10px;
+      color: var(--text-faint);
+      border-left: 1px solid var(--border);
+      padding-left: 10px;
+    }
+
+    .telemetry {
+      display: flex;
+      align-items: center;
+      height: 100%;
+      flex-shrink: 0;
+    }
+
+    .stat {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 2px 12px 0;
+      border-left: 1px solid var(--border);
+      height: 100%;
+      font-family: var(--mono);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .stat .k {
+      font-size: 10px;
+      color: var(--text-faint);
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+
+    .stat .v {
+      font-size: 11px;
+      color: var(--text);
+      font-weight: 600;
+    }
+
+    .top-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+
+    .top-links {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-family: var(--mono);
+      font-size: 10.5px;
+    }
+
+    .top-links a {
+      color: var(--text-dim);
+      text-decoration: none;
+    }
+
+    .top-links a:hover { color: var(--text); }
+
+    .live-indicator {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-family: var(--mono);
+      font-size: 10px;
+      letter-spacing: 0.05em;
+      color: var(--text-dim);
+      border-left: 1px solid var(--border);
+      padding-left: 10px;
+    }
+
+    .dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--text-faint);
+      flex-shrink: 0;
+    }
+
+    .dot.ok { background: var(--buy); }
+    .dot.err { background: var(--sell); }
+    .dot.warn { background: var(--warn); }
+
+    /* ── Main Split Workspace ──────────────────────────────────── */
+    .shell {
+      flex: 1 1 auto;
+      display: grid;
+      grid-template-columns: 1fr 400px;
+      min-height: 0;
+    }
+
+    @media (max-width: 1020px) {
+      body { overflow: auto; height: auto; }
+      .shell { grid-template-columns: 1fr; }
+      .inspector { border-left: none !important; border-top: 1px solid var(--border); }
+      .tape-scroll { max-height: 460px; }
+    }
+
+    /* ── Left Pane: Live Tape ──────────────────────────────────── */
+    .tape-pane {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      min-height: 0;
+      background: var(--bg);
+    }
+
+    .pane-bar {
+      height: 36px;
+      flex: 0 0 36px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 0 12px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .pane-title {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-family: var(--mono);
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+      color: var(--text-dim);
+    }
+
+    .seg-group {
+      display: inline-flex;
+      border: 1px solid var(--border-strong);
+      border-radius: 3px;
+      overflow: hidden;
+    }
+
+    .seg-btn {
+      font-family: var(--mono);
+      font-size: 10.5px;
+      padding: 3px 8px;
+      background: transparent;
+      color: var(--text-dim);
+      border: none;
+      border-right: 1px solid var(--border-strong);
+      cursor: pointer;
+      height: 22px;
+    }
+
+    .seg-btn:last-child { border-right: none; }
+    .seg-btn:hover { background: var(--surface-3); color: var(--text); }
+    .seg-btn.active { background: var(--surface-3); color: #f0f4f8; font-weight: 600; }
+
+    .bar-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    button.btn {
+      font-family: var(--mono);
+      font-size: 11px;
+      height: 24px;
+      padding: 0 10px;
+      border-radius: 3px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface-2);
+      color: var(--text);
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    button.btn:hover { background: var(--surface-3); border-color: #414c5e; }
+    button.btn:active { transform: translateY(0.5px); }
+
+    button.btn-primary {
+      background: #e6edf3;
+      color: #090b0e;
+      border-color: #e6edf3;
+      font-weight: 600;
+    }
+
+    button.btn-primary:hover { background: #ffffff; border-color: #ffffff; }
+
+    button.btn-paused {
+      border-color: var(--warn);
+      color: var(--warn);
+    }
+
+    .tape-scroll {
+      flex: 1 1 auto;
+      overflow-y: auto;
+      overflow-x: auto;
+      min-height: 0;
+    }
+
+    table.grid {
+      width: 100%;
+      border-collapse: collapse;
+      font-family: var(--mono);
+      font-size: 11.5px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    table.grid thead th {
+      position: sticky;
+      top: 0;
+      z-index: 2;
+      background: var(--surface);
+      color: var(--text-faint);
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      text-align: left;
+      padding: 6px 10px;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+
+    table.grid tbody td {
+      padding: 3.5px 10px;
+      border-bottom: 1px solid #13171e;
+      white-space: nowrap;
+      height: 24px;
+    }
+
+    table.grid tbody tr:hover { background: var(--surface-2); }
+
+    table.grid .num { text-align: right; }
+
+    .venue-tag {
+      font-size: 10.5px;
+      font-weight: 600;
+      letter-spacing: 0.03em;
+    }
+
+    .venue-COINBASE { color: var(--cb); }
+    .venue-BINANCE { color: var(--bn); }
+
+    .side-BUY { color: var(--buy); font-weight: 600; }
+    .side-SELL { color: var(--sell); font-weight: 600; }
+
+    .dim { color: var(--text-dim); }
+    .faint { color: var(--text-faint); }
+
+    @keyframes flashBuy {
+      from { background: var(--buy-bg); }
+      to { background: transparent; }
+    }
+
+    @keyframes flashSell {
+      from { background: var(--sell-bg); }
+      to { background: transparent; }
+    }
+
+    tr.flash-BUY { animation: flashBuy 380ms ease-out; }
+    tr.flash-SELL { animation: flashSell 380ms ease-out; }
+
+    .empty-row {
+      color: var(--text-faint);
+      text-align: center;
+      padding: 28px 12px !important;
+      font-size: 11px;
+    }
+
+    /* ── Bottom Feed Status Strip ──────────────────────────────── */
+    .status-strip {
+      flex: 0 0 auto;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0;
+      border-top: 1px solid var(--border);
+      background: var(--surface);
+      font-family: var(--mono);
+      font-size: 10.5px;
+      font-variant-numeric: tabular-nums;
+      min-height: 28px;
+    }
+
+    .feed-chip {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 4px 12px;
+      border-right: 1px solid var(--border);
+      color: var(--text-dim);
+      min-width: 0;
+    }
+
+    .feed-chip strong { color: var(--text); font-weight: 600; }
+    .feed-err {
+      color: var(--warn);
+      max-width: 300px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .footnote {
+      margin-left: auto;
+      padding: 4px 12px;
+      color: var(--text-faint);
+      font-size: 10px;
+    }
+
+    /* ── Right Pane: Docked Inspector ──────────────────────────── */
+    .inspector {
+      display: flex;
+      flex-direction: column;
+      border-left: 1px solid var(--border);
+      background: var(--surface);
+      min-height: 0;
+    }
+
+    .tab-bar {
+      height: 36px;
+      flex: 0 0 36px;
+      display: flex;
+      align-items: stretch;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface);
+    }
+
+    .tab-btn {
+      flex: 1;
+      font-family: var(--mono);
+      font-size: 10.5px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      background: transparent;
+      color: var(--text-faint);
+      border: none;
+      border-bottom: 2px solid transparent;
+      border-right: 1px solid var(--border);
+      cursor: pointer;
+    }
+
+    .tab-btn:last-child { border-right: none; }
+    .tab-btn:hover { color: var(--text-dim); }
+    .tab-btn.active {
+      color: var(--text);
+      background: var(--bg);
+      border-bottom-color: var(--text);
+    }
+
+    .tab-panel {
+      display: none;
+      flex: 1 1 auto;
+      flex-direction: column;
+      min-height: 0;
+    }
+
+    .tab-panel.active { display: flex; }
+
+    .section {
+      padding: 12px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .section-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-family: var(--mono);
+      font-size: 10px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-faint);
+      margin-bottom: 8px;
+    }
+
+    .form-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .field { display: flex; flex-direction: column; gap: 3px; }
+    .field.span-2 { grid-column: span 2; }
+
+    .field label {
+      font-family: var(--mono);
+      font-size: 10px;
+      color: var(--text-faint);
+      letter-spacing: 0.03em;
+    }
+
+    .field select,
+    .field input {
+      height: 26px;
+      padding: 0 7px;
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--text);
+      background: var(--bg);
+      border: 1px solid var(--border-strong);
+      border-radius: 3px;
+      outline: none;
+      width: 100%;
+    }
+
+    .field select:focus,
+    .field input:focus {
+      border-color: #6e7b8e;
+    }
+
+    .btn-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 6px;
+      margin-top: 10px;
+    }
+
+    .btn-row-sub {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: 6px;
+      font-family: var(--mono);
+      font-size: 10px;
+      color: var(--text-faint);
+    }
+
+    .link-btn {
+      font-family: var(--mono);
+      font-size: 10px;
+      color: var(--text-dim);
+      background: none;
+      border: none;
+      padding: 0;
+      cursor: pointer;
+      text-decoration: underline;
+      text-decoration-color: var(--border-strong);
+      text-underline-offset: 2px;
+    }
+
+    .link-btn:hover { color: var(--text); }
+
+    /* Format cost comparison bars */
+    .est-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-family: var(--mono);
+      font-size: 11px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .est-table td {
+      padding: 4px 0;
+      vertical-align: middle;
+    }
+
+    .est-table tr.selected td { color: #f0f4f8; font-weight: 600; }
+
+    .bar-track {
+      width: 90px;
+      height: 4px;
+      background: var(--surface-3);
+      overflow: hidden;
+      margin: 0 8px;
+    }
+
+    .bar-fill {
+      height: 100%;
+      background: var(--text-faint);
+      width: 0%;
+      transition: width 180ms ease;
+    }
+
+    .bar-fill.parquet { background: var(--buy); }
+
+    .meter-line {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      font-family: var(--mono);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .meter-cell {
+      padding: 7px 8px;
+      border-right: 1px solid var(--border);
+    }
+
+    .meter-cell:last-child { border-right: none; }
+    .meter-cell .k { font-size: 9.5px; color: var(--text-faint); text-transform: uppercase; letter-spacing: 0.04em; }
+    .meter-cell .v { font-size: 11.5px; color: var(--text); margin-top: 2px; font-weight: 600; }
+
+    .replay-pane {
+      flex: 1 1 auto;
+      display: flex;
+      flex-direction: column;
+      min-height: 120px;
+      background: var(--bg);
+    }
+
+    .replay-bar {
+      padding: 6px 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-family: var(--mono);
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-faint);
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .replay-scroll {
+      flex: 1 1 auto;
+      overflow-y: auto;
+      min-height: 0;
+    }
+
+    /* Health tab */
+    .health-scroll {
+      flex: 1 1 auto;
+      overflow-y: auto;
+      background: var(--bg);
+    }
+
+    .kv-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-family: var(--mono);
+      font-size: 11px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .kv-table th {
+      color: var(--text-faint);
+      font-size: 9.5px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      text-align: right;
+      padding: 4px 6px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .kv-table th:first-child { text-align: left; }
+
+    .kv-table td {
+      padding: 5px 6px;
+      border-bottom: 1px solid #141920;
+      text-align: right;
+      color: var(--text);
+    }
+
+    .kv-table td:first-child { text-align: left; color: var(--text-dim); }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand-group">
+      <div class="logo">
+        <span class="logo-mark"><i></i><i></i><i></i><i></i></span>
+        minibento
+      </div>
+      <span class="schema-ver">trades.v1 / 1e9</span>
+    </div>
+
+    <div class="telemetry">
+      <div class="stat"><span class="k">Ticks</span><span class="v" id="kpiTotal">0</span></div>
+      <div class="stat"><span class="k">Rate</span><span class="v" id="kpiRate">0/s</span></div>
+      <div class="stat"><span class="k">Norm p99</span><span class="v" id="kpiNormP99">0µs</span></div>
+      <div class="stat"><span class="k">Emit p99</span><span class="v" id="kpiEmitP99">0µs</span></div>
+      <div class="stat"><span class="k">Loop p99</span><span class="v" id="kpiLoopP99">0ms</span></div>
+      <div class="stat"><span class="k">Buf</span><span class="v" id="kpiPending">0</span></div>
+      <div class="stat"><span class="k">Disk</span><span class="v" id="kpiDisk">0 B</span></div>
+    </div>
+
+    <div class="top-right">
+      <nav class="top-links">
+        <a href="/metrics" target="_blank">metrics</a>
+        <a href="/v1/schema" target="_blank">schema</a>
+        <a href="/v1/usage" target="_blank">usage</a>
+      </nav>
+      <div class="live-indicator">
+        <span class="dot" id="engineDot"></span>
+        <span id="engineStatusText">INIT</span>
+      </div>
+    </div>
+  </header>
+
+  <div class="shell">
+    <!-- Left: Live Unified Tape -->
+    <section class="tape-pane">
+      <div class="pane-bar">
+        <div class="bar-actions">
+          <span class="pane-title">Live Tape</span>
+          <div class="seg-group" id="venueTabs">
+            <button class="seg-btn active" data-venue="ALL">ALL</button>
+            <button class="seg-btn" data-venue="COINBASE" title="Coinbase">CB</button>
+            <button class="seg-btn" data-venue="BINANCE" title="Binance">BN</button>
+          </div>
+          <div class="seg-group" id="symbolTabs">
+            <button class="seg-btn active" data-symbol="ALL">ALL</button>
+            <button class="seg-btn" data-symbol="BTC-USD">BTC-USD</button>
+            <button class="seg-btn" data-symbol="BTC-USDT">BTC-USDT</button>
+          </div>
+        </div>
+        <div class="bar-actions">
+          <button class="btn" id="toggleLiveBtn">Pause</button>
+          <button class="btn" id="flushBtn">Flush Parquet</button>
+        </div>
+      </div>
+
+      <div class="tape-scroll">
+        <table class="grid">
+          <thead>
+            <tr>
+              <th>ts_event (UTC)</th>
+              <th>Venue</th>
+              <th>Symbol</th>
+              <th class="num">Price</th>
+              <th class="num">Size</th>
+              <th>Side</th>
+              <th class="num">Lat (µs)</th>
+              <th class="num">Trade ID</th>
+              <th class="num">Seq</th>
+            </tr>
+          </thead>
+          <tbody id="liveBody">
+            <tr><td colspan="9" class="empty-row">waiting for normalized ticks on /ws/live ...</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <footer class="status-strip">
+        <div id="venueStrip" style="display:flex;flex-wrap:wrap;min-width:0;"></div>
+        <span class="footnote">CB = Coinbase · BN = Binance · BTC-USD ≠ BTC-USDT · side = aggressor</span>
+      </footer>
+    </section>
+
+    <!-- Right: Docked Query / Replay / Latency Inspector -->
+    <aside class="inspector">
+      <div class="tab-bar">
+        <button class="tab-btn active" data-tab="query">Query & Replay</button>
+        <button class="tab-btn" data-tab="health">Latency & Storage</button>
+      </div>
+
+      <!-- Tab 1: Historical Slice, Cost Estimate & Replay -->
+      <div class="tab-panel active" id="tab-query">
+        <div class="section">
+          <div class="section-head">
+            <span>Slice Filter</span>
+            <span id="estMatched" class="mono dim">— rows</span>
+          </div>
+          <div class="form-grid">
+            <div class="field">
+              <label for="qVenue">venue</label>
+              <select id="qVenue">
+                <option value="ALL">ALL</option>
+                <option value="COINBASE">COINBASE</option>
+                <option value="BINANCE">BINANCE</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="qSymbol">symbol</label>
+              <select id="qSymbol">
+                <option value="ALL">ALL (BTC)</option>
+                <option value="BTC-USD">BTC-USD</option>
+                <option value="BTC-USDT">BTC-USDT</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="qStart">start (UTC)</label>
+              <input id="qStart" type="datetime-local" />
+            </div>
+            <div class="field">
+              <label for="qEnd">end (UTC)</label>
+              <input id="qEnd" type="datetime-local" />
+            </div>
+            <div class="field">
+              <label for="qFormat">format</label>
+              <select id="qFormat">
+                <option value="parquet">parquet (snappy)</option>
+                <option value="csv">csv</option>
+                <option value="jsonl">jsonl</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="qSpeed">replay_speed</label>
+              <select id="qSpeed">
+                <option value="1">1x</option>
+                <option value="10" selected>10x</option>
+                <option value="100">100x</option>
+                <option value="max">max</option>
+              </select>
+            </div>
+            <div class="field span-2">
+              <label for="qApiKey">x-api-key</label>
+              <input id="qApiKey" type="text" value="demo" />
+            </div>
+          </div>
+
+          <div class="btn-row">
+            <button class="btn btn-primary" id="estimateBtn">Estimate</button>
+            <button class="btn" id="downloadBtn">Export</button>
+            <button class="btn" id="replayBtn">Replay</button>
+          </div>
+          <div class="btn-row-sub">
+            <span id="estNote">duckdb scan over data/**/*.parquet</span>
+            <button class="link-btn" id="copyCurlBtn">copy curl</button>
+          </div>
+        </div>
+
+        <div class="section">
+          <div class="section-head">
+            <span>Size & Cost Estimate</span>
+            <span>$2.50 / GiB</span>
+          </div>
+          <table class="est-table">
+            <tr id="row-parquet" class="selected">
+              <td>parquet</td>
+              <td><div class="bar-track"><div class="bar-fill parquet" id="barParquet"></div></div></td>
+              <td style="text-align:right;" id="estParquet">—</td>
+              <td style="text-align:right;padding-left:10px;" class="dim" id="costParquet">—</td>
+            </tr>
+            <tr id="row-csv">
+              <td>csv</td>
+              <td><div class="bar-track"><div class="bar-fill" id="barCsv"></div></div></td>
+              <td style="text-align:right;" id="estCsv">—</td>
+              <td style="text-align:right;padding-left:10px;" class="dim" id="costCsv">—</td>
+            </tr>
+            <tr id="row-jsonl">
+              <td>jsonl</td>
+              <td><div class="bar-track"><div class="bar-fill" id="barJsonl"></div></div></td>
+              <td style="text-align:right;" id="estJsonl">—</td>
+              <td style="text-align:right;padding-left:10px;" class="dim" id="costJsonl">—</td>
+            </tr>
+          </table>
+        </div>
+
+        <div class="section" style="padding: 10px 12px;">
+          <div class="section-head" style="margin-bottom:6px;">
+            <span>API Key Meter</span>
+            <span id="meterKeyLabel">demo</span>
+          </div>
+          <div class="meter-line">
+            <div class="meter-cell"><div class="k">Bytes</div><div class="v" id="useBytes">0 B</div></div>
+            <div class="meter-cell"><div class="k">Messages</div><div class="v" id="useMsgs">0</div></div>
+            <div class="meter-cell"><div class="k">Est. Bill</div><div class="v" id="useCost">$0.000000</div></div>
+          </div>
+        </div>
+
+        <div class="replay-pane">
+          <div class="replay-bar">
+            <span>Replay Tape</span>
+            <span id="replayState">idle</span>
+          </div>
+          <div class="replay-scroll">
+            <table class="grid">
+              <thead>
+                <tr>
+                  <th>ts_event</th>
+                  <th>Venue</th>
+                  <th class="num">Price</th>
+                  <th class="num">Size</th>
+                  <th>Side</th>
+                </tr>
+              </thead>
+              <tbody id="replayBody">
+                <tr><td colspan="5" class="empty-row">flush parquet, then click Replay</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tab 2: Detailed Latency & Storage Diagnostics -->
+      <div class="tab-panel" id="tab-health">
+        <div class="health-scroll">
+          <div class="section">
+            <div class="section-head"><span>Latency Percentiles</span><span>in-process hrtime</span></div>
+            <table class="kv-table">
+              <thead>
+                <tr><th>Stage</th><th>p50</th><th>p95</th><th>p99</th><th>max</th></tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>normalize (µs)</td>
+                  <td id="lNorm50">0</td>
+                  <td id="lNorm95">0</td>
+                  <td id="lNorm99">0</td>
+                  <td id="lNormMax">0</td>
+                </tr>
+                <tr>
+                  <td>recv→emit (µs)</td>
+                  <td id="lEmit50">0</td>
+                  <td id="lEmit95">0</td>
+                  <td id="lEmit99">0</td>
+                  <td id="lEmitMax">0</td>
+                </tr>
+                <tr>
+                  <td>event loop (ms)</td>
+                  <td id="lLoop50">0</td>
+                  <td id="lLoop95">0</td>
+                  <td id="lLoop99">0</td>
+                  <td id="lLoopMax">0</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="section">
+            <div class="section-head"><span>Runtime & Storage</span><span id="rtNode">node</span></div>
+            <table class="kv-table">
+              <tbody>
+                <tr><td>Uptime</td><td id="rtUptime">0s</td></tr>
+                <tr><td>RSS / Heap Used</td><td id="rtMem">0 / 0 MB</td></tr>
+                <tr><td>Live WS Clients</td><td id="rtClients">0</td></tr>
+                <tr><td>Slow Consumers Dropped</td><td id="rtSlow">0</td></tr>
+                <tr><td>Parquet Files</td><td id="stFiles">0</td></tr>
+                <tr><td>Disk Usage</td><td id="stBytes">0 B</td></tr>
+                <tr><td>Last Flush</td><td id="stLastFlush">—</td></tr>
+                <tr><td>Last Flush Duration</td><td id="stFlushMs">—</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="section" style="border-bottom:none;">
+            <div class="section-head"><span>Active Partitions</span><span id="stPartCount">0</span></div>
+            <div id="stPartitions" class="mono faint" style="font-size:10.5px;line-height:1.6;">none flushed yet</div>
+          </div>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <script>
+    const fmtBytes = (b) => {
+      if (!b) return '0 B';
+      if (b < 1024) return `${b} B`;
+      if (b < 1048576) return `${(b / 1024).toFixed(1)} KB`;
+      if (b < 1073741824) return `${(b / 1048576).toFixed(2)} MB`;
+      return `${(b / 1073741824).toFixed(3)} GB`;
+    };
+
+    const fmtNsTime = (nsStr) => {
+      try {
+        const ns = BigInt(nsStr);
+        const ms = Number(ns / 1000000n);
+        const sub = (ns % 1000000n).toString().padStart(6, '0').slice(0, 3);
+        return `${new Date(ms).toISOString().slice(11, 23)}${sub}`;
+      } catch {
+        return nsStr;
+      }
+    };
+
+    const shortVenue = (v) => (v === 'COINBASE' ? 'CB' : v === 'BINANCE' ? 'BN' : v);
+
+    let liveVenue = 'ALL';
+    let liveSymbol = 'ALL';
+    let liveWs = null;
+    let replayWs = null;
+    let paused = false;
+    let hasLiveRow = false;
+    const MAX_LIVE = 120;
+    const MAX_REPLAY = 80;
+
+    // Tabs on right inspector
+    document.querySelectorAll('.tab-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.tab-btn').forEach((b) => b.classList.remove('active'));
+        document.querySelectorAll('.tab-panel').forEach((p) => p.classList.remove('active'));
+        btn.classList.add('active');
+        document.getElementById(`tab-${btn.dataset.tab}`).classList.add('active');
+      });
+    });
+
+    // Segmented live filters
+    document.querySelectorAll('#venueTabs .seg-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#venueTabs .seg-btn').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        liveVenue = btn.dataset.venue;
+        connectLive();
+      });
+    });
+
+    document.querySelectorAll('#symbolTabs .seg-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#symbolTabs .seg-btn').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        liveSymbol = btn.dataset.symbol;
+        connectLive();
+      });
+    });
+
+    // Highlight selected export format row
+    document.getElementById('qFormat').addEventListener('change', (e) => {
+      ['parquet', 'csv', 'jsonl'].forEach((f) => {
+        document.getElementById(`row-${f}`).classList.toggle('selected', f === e.target.value);
+      });
+    });
+
+    function buildFilterParams() {
+      const p = new URLSearchParams();
+      const venue = document.getElementById('qVenue').value;
+      const symbol = document.getElementById('qSymbol').value;
+      const start = document.getElementById('qStart').value;
+      const end = document.getElementById('qEnd').value;
+      if (venue !== 'ALL') p.set('venue', venue);
+      if (symbol !== 'ALL') p.set('symbol', symbol);
+      if (start) p.set('start', start);
+      if (end) p.set('end', end);
+      return p;
+    }
+
+    function connectLive() {
+      if (liveWs) {
+        liveWs.onclose = null;
+        liveWs.close();
+      }
+      const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const apiKey = document.getElementById('qApiKey').value.trim() || 'demo';
+      const p = new URLSearchParams({ apiKey });
+      if (liveVenue !== 'ALL') p.set('venue', liveVenue);
+      if (liveSymbol !== 'ALL') p.set('symbol', liveSymbol);
+
+      liveWs = new WebSocket(`${proto}//${location.host}/ws/live?${p.toString()}`);
+      liveWs.onmessage = (ev) => {
+        if (paused) return;
+        const msg = JSON.parse(ev.data);
+        if (msg.type !== 'trade') return;
+        const t = msg.data;
+        const body = document.getElementById('liveBody');
+        if (!hasLiveRow) { body.innerHTML = ''; hasLiveRow = true; }
+
+        const tr = document.createElement('tr');
+        tr.className = `flash-${t.side}`;
+        tr.innerHTML = `
+          <td class="dim">${fmtNsTime(t.ts_event)}</td>
+          <td><span class="venue-tag venue-${t.venue}" title="${t.venue}">${shortVenue(t.venue)}</span></td>
+          <td>${t.symbol}</td>
+          <td class="num">${t.price}</td>
+          <td class="num dim">${t.size}</td>
+          <td class="side-${t.side}">${t.side}</td>
+          <td class="num dim">${t.ingest_to_emit_us ?? '-'}</td>
+          <td class="num faint">${t.trade_id}</td>
+          <td class="num faint">${t.sequence}</td>
+        `;
+        body.prepend(tr);
+        while (body.children.length > MAX_LIVE) body.lastElementChild.remove();
+      };
+      liveWs.onclose = () => {
+        setTimeout(() => { if (!paused) connectLive(); }, 1500);
+      };
+    }
+
+    document.getElementById('toggleLiveBtn').addEventListener('click', (e) => {
+      paused = !paused;
+      e.target.textContent = paused ? 'Resume' : 'Pause';
+      e.target.classList.toggle('btn-paused', paused);
+    });
+
+    document.getElementById('flushBtn').addEventListener('click', async (e) => {
+      const btn = e.target;
+      btn.textContent = 'Flushing...';
+      try {
+        const res = await fetch('/v1/flush', { method: 'POST' });
+        const d = await res.json();
+        btn.textContent = `Flushed ${d.flushedRows}`;
+        setTimeout(() => { btn.textContent = 'Flush Parquet'; }, 1400);
+        await pollMetrics();
+      } catch {
+        btn.textContent = 'Error';
+        setTimeout(() => { btn.textContent = 'Flush Parquet'; }, 1400);
+      }
+    });
+
+    document.getElementById('estimateBtn').addEventListener('click', async () => {
+      const p = buildFilterParams();
+      const res = await fetch(`/v1/estimate?${p.toString()}`);
+      const d = await res.json();
+      if (!res.ok) {
+        document.getElementById('estNote').textContent = d.error || 'estimate failed';
+        return;
+      }
+
+      document.getElementById('estMatched').textContent = `${d.rowCount.toLocaleString()} rows`;
+      const maxB = Math.max(1, d.estimatedBytes.jsonl, d.estimatedBytes.csv, d.estimatedBytes.parquet);
+
+      document.getElementById('estParquet').textContent = fmtBytes(d.estimatedBytes.parquet);
+      document.getElementById('estCsv').textContent = fmtBytes(d.estimatedBytes.csv);
+      document.getElementById('estJsonl').textContent = fmtBytes(d.estimatedBytes.jsonl);
+
+      document.getElementById('costParquet').textContent = `$${Number(d.estimatedCostUsd.parquet).toFixed(7)}`;
+      document.getElementById('costCsv').textContent = `$${Number(d.estimatedCostUsd.csv).toFixed(7)}`;
+      document.getElementById('costJsonl').textContent = `$${Number(d.estimatedCostUsd.jsonl).toFixed(7)}`;
+
+      document.getElementById('barParquet').style.width = `${Math.max(2, (d.estimatedBytes.parquet / maxB) * 100)}%`;
+      document.getElementById('barCsv').style.width = `${Math.max(2, (d.estimatedBytes.csv / maxB) * 100)}%`;
+      document.getElementById('barJsonl').style.width = `${Math.max(2, (d.estimatedBytes.jsonl / maxB) * 100)}%`;
+
+      document.getElementById('estNote').textContent =
+        d.pendingBufferRows > 0
+          ? `${d.fileCount} file(s) scanned · ${d.pendingBufferRows} still buffered`
+          : `${d.fileCount} file(s) scanned`;
+    });
+
+    document.getElementById('downloadBtn').addEventListener('click', () => {
+      const p = buildFilterParams();
+      p.set('format', document.getElementById('qFormat').value);
+      p.set('apiKey', document.getElementById('qApiKey').value.trim() || 'demo');
+      window.location.href = `/v1/export?${p.toString()}`;
+      setTimeout(pollMetrics, 900);
+    });
+
+    document.getElementById('copyCurlBtn').addEventListener('click', async (e) => {
+      const p = buildFilterParams();
+      p.set('format', document.getElementById('qFormat').value);
+      const apiKey = document.getElementById('qApiKey').value.trim() || 'demo';
+      const cmd = `curl -sD - -H "X-API-Key: ${apiKey}" "${location.origin}/v1/export?${p.toString()}" -o slice.${document.getElementById('qFormat').value}`;
+      try {
+        await navigator.clipboard.writeText(cmd);
+        e.target.textContent = 'copied';
+        setTimeout(() => { e.target.textContent = 'copy curl'; }, 1200);
+      } catch {
+        prompt('Copy curl command:', cmd);
+      }
+    });
+
+    document.getElementById('replayBtn').addEventListener('click', () => {
+      if (replayWs) { replayWs.close(); replayWs = null; }
+      const p = buildFilterParams();
+      p.set('speed', document.getElementById('qSpeed').value);
+      p.set('apiKey', document.getElementById('qApiKey').value.trim() || 'demo');
+      const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const body = document.getElementById('replayBody');
+      const stateEl = document.getElementById('replayState');
+      body.innerHTML = '';
+      stateEl.textContent = 'connecting';
+
+      replayWs = new WebSocket(`${proto}//${location.host}/ws/replay?${p.toString()}`);
+      replayWs.onmessage = (ev) => {
+        const msg = JSON.parse(ev.data);
+        if (msg.type === 'replay_start') {
+          stateEl.textContent = `${msg.totalRows} @ ${msg.speed}x`;
+          if (msg.totalRows === 0) {
+            body.innerHTML = '<tr><td colspan="5" class="empty-row">no archived rows match filter</td></tr>';
+          }
+        } else if (msg.type === 'trade') {
+          const t = msg.data;
+          const tr = document.createElement('tr');
+          tr.innerHTML = `
+            <td class="dim">${fmtNsTime(t.ts_event)}</td>
+            <td><span class="venue-tag venue-${t.venue}" title="${t.venue}">${shortVenue(t.venue)}</span></td>
+            <td class="num">${t.price}</td>
+            <td class="num dim">${t.size}</td>
+            <td class="side-${t.side}">${t.side}</td>
+          `;
+          body.prepend(tr);
+          while (body.children.length > MAX_REPLAY) body.lastElementChild.remove();
+        } else if (msg.type === 'replay_complete') {
+          stateEl.textContent = `done · ${msg.rowsSent} (${fmtBytes(msg.bytesSent)})`;
+          pollMetrics();
+        } else if (msg.type === 'error') {
+          stateEl.textContent = `err: ${msg.message}`;
+        }
+      };
+    });
+
+    async function pollMetrics() {
+      try {
+        const res = await fetch('/metrics');
+        const m = await res.json();
+        const anyUp = m.venues.some((v) => v.connected);
+
+        document.getElementById('engineDot').className = `dot ${anyUp ? 'ok' : 'err'}`;
+        document.getElementById('engineStatusText').textContent = anyUp ? 'LIVE' : 'DOWN';
+
+        document.getElementById('kpiTotal').textContent = m.throughput.totalTicks.toLocaleString();
+        document.getElementById('kpiRate').textContent = `${m.throughput.currentTicksPerSec}/s`;
+        document.getElementById('kpiNormP99').textContent = `${m.latency.normalize.p99Us}µs`;
+        document.getElementById('kpiEmitP99').textContent = `${m.latency.recvToEmit.p99Us}µs`;
+        document.getElementById('kpiLoopP99').textContent = `${m.runtime.eventLoopLagMs.p99}ms`;
+        document.getElementById('kpiPending').textContent = m.buffer.pendingRows.toLocaleString();
+        document.getElementById('kpiDisk').textContent = fmtBytes(m.storage.totalBytesOnDisk);
+
+        document.getElementById('venueStrip').innerHTML = m.venues.map((v) => `
+          <div class="feed-chip">
+            <span class="dot ${v.connected ? 'ok' : 'err'}"></span>
+            <strong class="venue-${v.venue}">${v.venue}</strong>
+            <span>${v.venue === 'COINBASE' ? 'BTC-USD' : 'BTC-USDT'}</span>
+            <span class="faint">n=${v.ticksEmitted}</span>
+            <span class="faint">dup=${v.duplicatesDropped}</span>
+            <span class="faint">ooo=${v.outOfOrderCount}</span>
+            ${v.lastError ? `<span class="feed-err" title="${v.lastError}">${v.lastError}</span>` : ''}
+          </div>
+        `).join('');
+
+        const key = document.getElementById('qApiKey').value.trim() || 'demo';
+        document.getElementById('meterKeyLabel').textContent = key;
+        const bucket = m.usage.perKey[key];
+        if (bucket) {
+          document.getElementById('useBytes').textContent = fmtBytes(bucket.bytesServed);
+          document.getElementById('useMsgs').textContent = bucket.messagesServed.toLocaleString();
+          document.getElementById('useCost').textContent = `$${Number(bucket.estimatedCostUsd).toFixed(6)}`;
+        }
+
+        // Health tab
+        document.getElementById('lNorm50').textContent = m.latency.normalize.p50Us;
+        document.getElementById('lNorm95').textContent = m.latency.normalize.p95Us;
+        document.getElementById('lNorm99').textContent = m.latency.normalize.p99Us;
+        document.getElementById('lNormMax').textContent = m.latency.normalize.maxUs;
+
+        document.getElementById('lEmit50').textContent = m.latency.recvToEmit.p50Us;
+        document.getElementById('lEmit95').textContent = m.latency.recvToEmit.p95Us;
+        document.getElementById('lEmit99').textContent = m.latency.recvToEmit.p99Us;
+        document.getElementById('lEmitMax').textContent = m.latency.recvToEmit.maxUs;
+
+        document.getElementById('lLoop50').textContent = m.runtime.eventLoopLagMs.p50;
+        document.getElementById('lLoop95').textContent = m.runtime.eventLoopLagMs.p95;
+        document.getElementById('lLoop99').textContent = m.runtime.eventLoopLagMs.p99;
+        document.getElementById('lLoopMax').textContent = m.runtime.eventLoopLagMs.max;
+
+        document.getElementById('rtNode').textContent = m.runtime.node;
+        document.getElementById('rtUptime').textContent = `${m.uptimeSec}s`;
+        document.getElementById('rtMem').textContent = `${m.runtime.rssMb} / ${m.runtime.heapUsedMb} MB`;
+        document.getElementById('rtClients').textContent = m.liveWs.connectedClients;
+        document.getElementById('rtSlow').textContent = m.liveWs.slowConsumersDropped;
+        document.getElementById('stFiles').textContent = m.storage.parquetFiles;
+        document.getElementById('stBytes').textContent = fmtBytes(m.storage.totalBytesOnDisk);
+        document.getElementById('stLastFlush').textContent = m.buffer.lastFlushAt ? m.buffer.lastFlushAt.slice(11, 19) + 'Z' : '—';
+        document.getElementById('stFlushMs').textContent = m.buffer.lastFlushAt ? `${m.buffer.lastFlushDurationMs} ms` : '—';
+
+        document.getElementById('stPartCount').textContent = m.storage.partitions.length;
+        document.getElementById('stPartitions').innerHTML = m.storage.partitions.length > 0
+          ? m.storage.partitions.map((p) => `<div>${p}</div>`).join('')
+          : 'none flushed yet';
+      } catch {
+        // Ignore transient poll failure
+      }
+    }
+
+    connectLive();
+    pollMetrics();
+    setInterval(pollMetrics, 1500);
+  </script>
+</body>
+</html>
