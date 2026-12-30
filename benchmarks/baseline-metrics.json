@@ -1,0 +1,92 @@
+{
+  "label": "phase1-baseline-single-thread",
+  "capturedAt": "2026-12-30T08:23:52.224Z",
+  "metrics": {
+    "uptimeSec": 749,
+    "runtime": {
+      "node": "v24.22.1",
+      "rssMb": 121.58,
+      "heapUsedMb": 31.53,
+      "eventLoopLagMs": { "p50": 16.07, "p95": 24.13, "p99": 25.69, "max": 120.65 }
+    },
+    "throughput": { "totalTicks": 31850, "currentTicksPerSec": 249.32, "avgTicksPerSec": 42.53 },
+    "latency": {
+      "normalize": { "count": 31850, "windowSize": 10000, "p50Us": 31.2, "p95Us": 780.4, "p99Us": 1847.2, "maxUs": 4127.2, "meanUs": 147.39 },
+      "recvToEmit": { "count": 31850, "windowSize": 10000, "p50Us": 124.1, "p95Us": 860.5, "p99Us": 1955.8, "maxUs": 4165.1, "meanUs": 246.54 }
+    },
+    "venues": [
+      {
+        "venue": "COINBASE",
+        "wsUrl": "wss://advanced-trade-ws.coinbase.com",
+        "connected": true,
+        "reconnectCount": 7,
+        "messagesReceived": 2027,
+        "ticksEmitted": 5449,
+        "duplicatesDropped": 0,
+        "outOfOrderCount": 2483,
+        "parseErrors": 0,
+        "snapshotsSkipped": 200,
+        "lastMessageAt": "2026-12-30T08:23:51.695Z",
+        "lastEventTs": "1798619033473313000",
+        "lastHttpStatus": 101,
+        "lastError": null
+      },
+      {
+        "venue": "BINANCE",
+        "wsUrl": "wss://data-stream.binance.vision/ws/btcusdt@trade",
+        "connected": true,
+        "reconnectCount": 7,
+        "messagesReceived": 26401,
+        "ticksEmitted": 26401,
+        "duplicatesDropped": 0,
+        "outOfOrderCount": 0,
+        "parseErrors": 0,
+        "snapshotsSkipped": 0,
+        "lastMessageAt": "2026-12-30T08:23:52.224Z",
+        "lastEventTs": "1798619034137000000",
+        "lastHttpStatus": 101,
+        "lastError": null
+      }
+    ],
+    "liveWs": { "connectedClients": 1, "totalBroadcasts": 20669, "slowConsumersDropped": 0 },
+    "buffer": {
+      "pendingRows": 286,
+      "flushedRows": 31564,
+      "flushedFiles": 48,
+      "flushedBytes": 713801,
+      "flushCount": 24,
+      "lastFlushAt": "2026-12-30T08:23:49.964Z",
+      "lastFlushDurationMs": 15.01
+    },
+    "storage": {
+      "dataDir": "D:\\Projects\\miniBento\\data",
+      "parquetFiles": 158,
+      "totalBytesOnDisk": 2170339,
+      "partitions": [
+        "venue=BINANCE/symbol=BTC-USDT/date=2026-12-29",
+        "venue=BINANCE/symbol=BTC-USDT/date=2026-12-30",
+        "venue=COINBASE/symbol=BTC-USD/date=2026-12-29",
+        "venue=COINBASE/symbol=BTC-USD/date=2026-12-30"
+      ],
+      "venues": ["BINANCE", "COINBASE"],
+      "symbols": ["BTC-USD", "BTC-USDT"]
+    },
+    "usage": {
+      "pricePerGbUsd": 2.5,
+      "totals": { "bytesServed": 9150235, "messagesServed": 25672, "requests": 3, "estimatedCostUsd": 0.02130455 },
+      "perKey": {
+        "demo": {
+          "bytesServed": 9150235,
+          "messagesServed": 25672,
+          "requests": 3,
+          "estimatedCostUsd": 0.02130455,
+          "byChannel": {
+            "live_ws": { "bytes": 7472837, "messages": 20671, "requests": 2 },
+            "replay_ws": { "bytes": 1677398, "messages": 5001, "requests": 1 }
+          },
+          "lastActivityAt": "2026-12-30T08:23:52.224Z"
+        }
+      }
+    }
+  }
+}

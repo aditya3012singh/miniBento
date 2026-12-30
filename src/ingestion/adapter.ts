@@ -33,7 +33,11 @@ export interface TickContext {
 }
 
 export interface TickHandler {
-  onTick(tick: NormalizedTradeTick, hrStartNs: bigint): void;
+  onTick(
+    tick: NormalizedTradeTick,
+    hrStartNs: bigint,
+    normalizeNs: bigint,
+  ): void;
 }
 
 export interface BaseWsAdapterOptions {
@@ -181,6 +185,11 @@ export abstract class BaseWsAdapter {
           venue: this.venue,
           nextSequence: this.nextSequence,
         });
+        const parseDoneHr = this.clock.nowHrNs();
+        const perTickNormNs =
+          result.ticks.length > 0
+            ? (parseDoneHr - hrStartNs) / BigInt(result.ticks.length)
+            : 0n;
 
         this.stats.snapshotsSkipped += result.snapshotsSkipped;
 
@@ -198,7 +207,9 @@ export abstract class BaseWsAdapter {
           }
 
           this.stats.ticksEmitted++;
-          this.handler.onTick(tick, hrStartNs);
+          // Pass true per-tick normalize time separately from per-tick emit time
+          // so earlier ticks' ws.send() calls in a batched frame never inflate normalize latency.
+          this.handler.onTick(tick, this.clock.nowHrNs(), perTickNormNs);
         }
       } catch (err) {
         this.stats.parseErrors++;

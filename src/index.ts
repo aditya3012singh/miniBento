@@ -3,6 +3,7 @@ import type { BaseWsAdapter, TickHandler } from './ingestion/adapter.js';
 import { BinanceAdapter } from './ingestion/binance.js';
 import { CoinbaseAdapter } from './ingestion/coinbase.js';
 import { UsageMeter } from './metering/tracker.js';
+import { BasisTracker } from './metrics/basis.js';
 import { LatencyTracker, ThroughputCounter } from './metrics/latency.js';
 import { MonotonicClock } from './schema/decimal.js';
 import type { NormalizedTradeTick } from './schema/trade.js';
@@ -11,6 +12,7 @@ import { LiveWsHub } from './server/live-ws.js';
 import { ReplayWsServer } from './server/replay-ws.js';
 import { TickBatchBuffer } from './storage/buffer.js';
 import { DuckDbQueryEngine } from './storage/duckdb.js';
+import { ParquetWriterWorker } from './storage/parquet-pool.js';
 import { pruneParquetStorage } from './storage/retention.js';
 
 async function main(): Promise<void> {
@@ -19,13 +21,20 @@ async function main(): Promise<void> {
   const normalizeLatency = new LatencyTracker(10_000);
   const emitLatency = new LatencyTracker(10_000);
   const throughput = new ThroughputCounter();
+  const basis = new BasisTracker();
+  const parquetWorker = new ParquetWriterWorker();
   const meter = new UsageMeter(config.pricePerGbUsd);
-  const queryEngine = new DuckDbQueryEngine(config.dataDir, config.pricePerGbUsd);
+  const queryEngine = new DuckDbQueryEngine(
+    config.dataDir,
+    config.pricePerGbUsd,
+    config.duckdbMemoryLimit,
+  );
 
   const buffer = new TickBatchBuffer({
     dataDir: config.dataDir,
     maxRows: config.flushMaxRows,
     flushIntervalMs: config.flushIntervalMs,
+    writer: (dir, ticks) => parquetWorker.write(dir, ticks),
     onFlush: (files, ms) => {
       const totalRows = files.reduce((s, f) => s + f.rowCount, 0);
       const totalBytes = files.reduce((s, f) => s + f.bytes, 0);
@@ -67,10 +76,10 @@ async function main(): Promise<void> {
   };
 
   const handler: TickHandler = {
-    onTick(tick: NormalizedTradeTick, hrStartNs: bigint) {
-      const normalizedAtHr = clock.nowHrNs();
-      normalizeLatency.recordNs(normalizedAtHr - hrStartNs);
+    onTick(tick: NormalizedTradeTick, hrStartNs: bigint, normalizeNs: bigint) {
+      normalizeLatency.recordNs(normalizeNs);
       throughput.inc();
+      basis.update(tick);
 
       liveHub.broadcast(tick, hrStartNs);
       buffer.push(tick);
@@ -109,6 +118,8 @@ async function main(): Promise<void> {
     normalizeLatency,
     emitLatency,
     throughput,
+    basis,
+    parquetWorker,
     liveHub,
     replayServer,
   });
@@ -144,6 +155,7 @@ async function main(): Promise<void> {
 
     liveHub.close();
     replayServer.close();
+    await parquetWorker.close();
     await app.close();
     await queryEngine.close();
     process.exit(0);

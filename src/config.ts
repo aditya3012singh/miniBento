@@ -12,6 +12,7 @@ export interface AppConfig {
   flushIntervalMs: number;
   maxDiskMb: number;
   retentionHours: number;
+  duckdbMemoryLimit: string;
   pricePerGbUsd: number;
   wsMaxBufferedBytes: number;
   apiKeys: Set<string>;
@@ -77,6 +78,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     flushIntervalMs: parsePositiveInt(env.FLUSH_INTERVAL_MS, 30_000),
     maxDiskMb: parseNonNegativeInt(env.MAX_DISK_MB, 512),
     retentionHours: parseNonNegativeInt(env.RETENTION_HOURS, 168),
+    duckdbMemoryLimit: env.DUCKDB_MEMORY_LIMIT?.trim() || '128MB',
     pricePerGbUsd: parseNonNegativeFloat(env.PRICE_PER_GB_USD, 2.5),
     wsMaxBufferedBytes: parsePositiveInt(
       env.WS_MAX_BUFFERED_BYTES,

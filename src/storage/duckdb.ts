@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { DuckDBInstance, type DuckDBConnection } from '@duckdb/node-api';
+import { formatFixedToDecimal } from '../schema/decimal.js';
 import {
   toWireTradeTick,
   type NormalizedTradeTick,
@@ -10,6 +11,33 @@ import {
 } from '../schema/trade.js';
 
 export type ExportFormat = 'parquet' | 'csv' | 'jsonl';
+export type CandleInterval = '1s' | '5s' | '15s' | '1m' | '5m' | '15m' | '1h';
+
+export interface OhlcvCandle {
+  bucketTsNs: string;
+  bucketIso: string;
+  openFixed: string;
+  highFixed: string;
+  lowFixed: string;
+  closeFixed: string;
+  volumeFixed: string;
+  open: string;
+  high: string;
+  low: string;
+  close: string;
+  volume: string;
+  tradeCount: number;
+}
+
+const CANDLE_BUCKET_NS: Record<CandleInterval, bigint> = {
+  '1s': 1_000_000_000n,
+  '5s': 5_000_000_000n,
+  '15s': 15_000_000_000n,
+  '1m': 60_000_000_000n,
+  '5m': 300_000_000_000n,
+  '15m': 900_000_000_000n,
+  '1h': 3_600_000_000_000n,
+};
 
 export interface SliceQuery {
   venue?: Venue;
@@ -48,6 +76,7 @@ export interface StorageSummary {
 
 const SYMBOL_RE = /^[A-Z0-9]+-[A-Z0-9]+$/;
 const ASSET_RE = /^[A-Z0-9]{2,12}$/;
+const MEMORY_LIMIT_RE = /^\d+(?:KB|MB|GB|KiB|MiB|GiB)$/i;
 const VALID_VENUES = new Set<string>(['COINBASE', 'BINANCE']);
 const AVG_JSONL_BYTES_PER_ROW = 290;
 const AVG_CSV_BYTES_PER_ROW = 135;
@@ -140,6 +169,7 @@ export class DuckDbQueryEngine {
   constructor(
     private readonly dataDir: string,
     private readonly pricePerGbUsd: number = 2.5,
+    private readonly memoryLimit: string = '128MB',
   ) {}
 
   private async ensureConnection(): Promise<DuckDBConnection> {
@@ -148,6 +178,10 @@ export class DuckDbQueryEngine {
     }
     if (!this.conn) {
       this.conn = await this.instance.connect();
+      const safeLimit = MEMORY_LIMIT_RE.test(this.memoryLimit)
+        ? this.memoryLimit
+        : '128MB';
+      await this.conn.run(`SET memory_limit = '${safeLimit}'`);
     }
     return this.conn;
   }
@@ -317,6 +351,83 @@ export class DuckDbQueryEngine {
       side: String(r.side) as Side,
       sequence: toBigInt(r.sequence),
     }));
+  }
+
+  /**
+   * Compute OHLCV candles directly over partitioned Parquet files via DuckDB
+   * vectorized SQL aggregation (zero full-dataset load into Node.js heap).
+   */
+  async queryCandles(
+    query: SliceQuery,
+    interval: CandleInterval = '1m',
+    limit: number = 200,
+  ): Promise<OhlcvCandle[]> {
+    const bucketNs = CANDLE_BUCKET_NS[interval];
+    if (!bucketNs) {
+      throw new Error(`Invalid candle interval: "${interval}"`);
+    }
+
+    const files = await listParquetFiles(this.dataDir);
+    if (files.length === 0) return [];
+
+    const conn = await this.ensureConnection();
+    const glob = toSqlPath(path.join(this.dataDir, '**', '*.parquet'));
+    const where = buildWhereClause(query);
+    const safeLimit = Math.max(1, Math.min(2_000, Math.trunc(limit)));
+
+    const reader = await conn.runAndReadAll(`
+      WITH bucketed AS (
+        SELECT
+          (ts_event // ${bucketNs.toString()}::BIGINT) * ${bucketNs.toString()}::BIGINT AS bucket_ns,
+          ts_event,
+          sequence,
+          price_fixed,
+          size_fixed
+        FROM read_parquet('${glob}', hive_partitioning = false)
+        ${where}
+      )
+      SELECT
+        bucket_ns,
+        arg_min(price_fixed, {'ts': ts_event, 'seq': sequence}) AS open_fixed,
+        MAX(price_fixed) AS high_fixed,
+        MIN(price_fixed) AS low_fixed,
+        arg_max(price_fixed, {'ts': ts_event, 'seq': sequence}) AS close_fixed,
+        SUM(size_fixed) AS volume_fixed,
+        COUNT(*)::BIGINT AS trade_count
+      FROM bucketed
+      GROUP BY bucket_ns
+      ORDER BY bucket_ns DESC
+      LIMIT ${safeLimit}
+    `);
+
+    const rows = reader.getRowObjects();
+    // Return oldest -> newest for charting/time-series convenience
+    rows.reverse();
+
+    return rows.map((r) => {
+      const bucket = toBigInt(r.bucket_ns);
+      const openFixed = toBigInt(r.open_fixed);
+      const highFixed = toBigInt(r.high_fixed);
+      const lowFixed = toBigInt(r.low_fixed);
+      const closeFixed = toBigInt(r.close_fixed);
+      const volumeFixed = toBigInt(r.volume_fixed);
+
+      return {
+        bucketTsNs: bucket.toString(),
+        bucketIso: new Date(Number(bucket / 1_000_000n)).toISOString(),
+        openFixed: openFixed.toString(),
+        highFixed: highFixed.toString(),
+        lowFixed: lowFixed.toString(),
+        closeFixed: closeFixed.toString(),
+        volumeFixed: volumeFixed.toString(),
+        open: formatFixedToDecimal(openFixed),
+        high: formatFixedToDecimal(highFixed),
+        low: formatFixedToDecimal(lowFixed),
+        close: formatFixedToDecimal(closeFixed),
+        volume: formatFixedToDecimal(volumeFixed),
+        tradeCount: Number(toBigInt(r.trade_count)),
+      };
+    });
   }
 
   /**

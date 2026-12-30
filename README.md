@@ -25,14 +25,15 @@ MiniBento ingests heterogeneous real-time crypto trade streams (**Coinbase Advan
   │   • Maker flags normalized to aggressor (taker) side     │
   │   • Monotonic-anchored ts_recv (process.hrtime.bigint)   │
   │   • Honest quote assets: BTC-USD vs BTC-USDT             │
+  │   • Live cross-venue basis tracker (exact BigInt bps)    │
   └────────────────┬─────────────────────────┬───────────────┘
                    │                         │
                    ▼                         ▼
      ┌─────────────────────────┐   ┌─────────────────────────┐
      │  Live WS Fan-Out Hub    │   │  In-Memory Batch Buffer │
      │  • Venue/symbol filters │   │  • Flush by rows/timer  │
-     │  • Backpressure guard   │   │  • Atomic .tmp → rename │
-     │  • Byte/msg metering    │   │  • Graceful shutdown    │
+     │  • Backpressure guard   │   │  • worker_threads pool  │
+     │  • Byte/msg metering    │   │  • Atomic .tmp → rename │
      └─────────────────────────┘   └────────────┬────────────┘
                                                 ▼
                               data/venue=.../symbol=.../date=.../part-*.parquet
@@ -42,6 +43,7 @@ MiniBento ingests heterogeneous real-time crypto trade streams (**Coinbase Advan
                                ┌────────────────────────────────┐
                                │  DuckDB (@duckdb/node-api)     │
                                │  • /v1/estimate (bytes & cost) │
+                               │  • /v1/candles  (OHLCV SQL)    │
                                │  • /v1/export (parquet|csv|jl) │
                                │  • /ws/replay (1x/10x/100x/max)│
                                └────────────────────────────────┘
@@ -80,6 +82,31 @@ JSON/WebSocket payloads serialize all `BigInt` fields as strings (plus lossless 
 6. **Slow-Consumer Backpressure:** On `/ws/live`, clients whose `ws.bufferedAmount` exceeds `WS_MAX_BUFFERED_BYTES` (default 1 MiB) receive a `SLOW_CONSUMER` error frame and are disconnected before unbounded buffering can OOM the server.
 7. **Atomic Parquet Writes (No Small-Files Trap):** Ticks accumulate in memory (`FLUSH_MAX_ROWS=5000` or `FLUSH_INTERVAL_MS=30000`), flush to `.tmp` files, and atomically `rename` into Hive partitions (`venue=.../symbol=.../date=YYYY-MM-DD/`). `SIGINT`/`SIGTERM` triggers a final flush before exit.
 8. **Binance Cloud Geo-Block Awareness:** Both `stream.binance.com` and `data-stream.binance.vision` return HTTP `451` from US IP ranges. `BaseWsAdapter` captures and surfaces `lastHttpStatus` and `lastError` cleanly in `/health` and `/metrics`. You can disable Binance via `VENUES=COINBASE` or deploy in an EU/Asia region.
+
+---
+
+## Real Live Capture Findings (Phase 1 vs. Phase 2)
+
+Both snapshots were captured directly against live public **Coinbase Advanced Trade** (`BTC-USD`) and **Binance Spot** (`BTC-USDT`) feeds on Node `v24.22.1` (`win32/x64`). Full JSON artifacts live in [`benchmarks/baseline-metrics.json`](./benchmarks/baseline-metrics.json) and [`benchmarks/phase2-metrics.json`](./benchmarks/phase2-metrics.json).
+
+| Metric | Phase 1 (Main-Thread Writer) | Phase 2 (`worker_threads` + Timing Fix) |
+| :--- | :---: | :---: |
+| Sample duration / ticks | `749s` / `31,850` ticks (`24` flushes) | `90s` / `2,632` ticks (`3` flushes) |
+| Throughput (avg / peak) | `42.5/s` / `249.3/s` | `29.2/s` avg |
+| `normalize` latency (`p50` / `p95` / `p99`) | `31.2` / `780.4` / **`1,847.2 µs`** | `29.8` / `103.5` / **`164.1 µs`** |
+| `recv→emit` latency (`p50` / `p95` / `p99`) | `124.1` / `860.5` / **`1,955.8 µs`** | `99.2` / `247.8` / **`420.7 µs`** |
+| Event-loop lag (`p99` / `max`) | `25.69 ms` / **`120.65 ms`** | `27.66 ms` / **`48.50 ms`** |
+| Live Snappy Parquet size | **`22.6 B/row`** (`713.8 KB` / `31,564` rows) | **`24.4 B/row`** (`64.1 KB` / `2,631` rows) |
+| Live WS JSON payload size | `361.5 B/row` (**~16.0× larger**) | `358.5 B/row` (**~14.7× larger**) |
+| Coinbase out-of-order (`ooo`) | `2,483 / 5,449` (**`45.6%`**) | `238 / 577` (**`41.2%`**) |
+| Binance out-of-order (`ooo`) | `0 / 26,401` (`0.0%`) | `0 / 2,055` (`0.0%`) |
+| Live basis (`BTC-USDT − BTC-USD`) | `+$53.71` (`+11.04 bps`) *(manual check)* | **`+$50.97` (`+10.45 bps`)** *(live tracked)* |
+| Auto-reconnect recovery | `7` reconnects/venue, `0` dups, `0` errors | `0` reconnects, `0` restarts |
+
+**Engineering notes (honest attribution):**
+- The `normalize p99` drop (`1,847 µs → 164 µs`) came primarily from **fixing a per-batch measurement bug**: Phase 1 captured `hrStartNs` once per WebSocket frame, so later ticks inside a 10–30 trade Coinbase batch accidentally included earlier ticks' `ws.send()` time.
+- Offloading Snappy Parquet encoding to **`worker_threads`** removed synchronous compression pauses from the hot loop; event-loop `max` lag dropped from `120.65 ms` to `48.50 ms` (note: Windows OS timer resolution keeps idle `p50`/`p99` around `16–27 ms`).
+- Phase 2 sample window (`90s`) is shorter than Phase 1 (`749s`); re-run over a longer window to stress peak volatility equally.
 
 ---
 
@@ -131,6 +158,7 @@ Open **`http://localhost:3000`** for the minimal live tape, DuckDB slice estimat
 - `GET /v1/usage?apiKey=demo` — Byte, message, request, and simulated USD cost metering
 - `POST /v1/flush` — Force flush in-memory batch buffer to Parquet
 - `GET /v1/estimate?venue=COINBASE&symbol=BTC-USD&start=...&end=...` — Row count, byte size estimates (`parquet`/`csv`/`jsonl`), and estimated cost (`$2.50/GB`)
+- `GET /v1/candles?symbol=BTC-USDT&interval=1m&limit=200` — Vectorized DuckDB OHLCV aggregation (`1s` | `5s` | `15s` | `1m` | `5m` | `15m` | `1h`) with `arg_min`/`arg_max` struct tie-breaking
 - `GET /v1/export?format=parquet&venue=COINBASE&apiKey=demo` — Download sliced flat file (returns `X-Minibento-Bytes`, `X-Minibento-Rows`, `X-Minibento-Cost-Usd` headers)
 - `WS /ws/live?venue=ALL&symbol=ALL&base=BTC&apiKey=demo` — Real-time unified trade stream (supports dynamic JSON `{ "type": "subscribe", ... }`)
 - `WS /ws/replay?venue=ALL&symbol=ALL&speed=10&limit=5000&apiKey=demo` — Historical Parquet replay at `1x`, `10x`, `100x`, or `max`

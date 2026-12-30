@@ -2,7 +2,13 @@
  * Byte- and message-level usage metering tracker (inspired by Databento's
  * usage-based billing model). Tracks consumption per API key and per channel.
  */
-export type DeliveryChannel = 'live_ws' | 'replay_ws' | 'export_parquet' | 'export_csv' | 'export_jsonl';
+export type DeliveryChannel =
+  | 'live_ws'
+  | 'replay_ws'
+  | 'candles_json'
+  | 'export_parquet'
+  | 'export_csv'
+  | 'export_jsonl';
 
 export interface UsageBucket {
   bytesServed: number;

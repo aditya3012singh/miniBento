@@ -8,20 +8,32 @@ import fastifyStatic from '@fastify/static';
 import type { AppConfig } from '../config.js';
 import type { BaseWsAdapter } from '../ingestion/adapter.js';
 import type { UsageMeter } from '../metering/tracker.js';
+import type { BasisTracker } from '../metrics/basis.js';
 import type { LatencyTracker, ThroughputCounter } from '../metrics/latency.js';
 import { parseIsoToEpochNs } from '../schema/decimal.js';
 import { TICK_SCHEMA_INFO, type Venue } from '../schema/trade.js';
 import type { TickBatchBuffer } from '../storage/buffer.js';
 import type {
+  CandleInterval,
   DuckDbQueryEngine,
   ExportFormat,
   SliceQuery,
 } from '../storage/duckdb.js';
+import type { ParquetWriterWorker } from '../storage/parquet-pool.js';
 import { LiveWsHub } from './live-ws.js';
 import { ReplayWsServer } from './replay-ws.js';
 
 const VALID_VENUES = new Set<Venue>(['COINBASE', 'BINANCE']);
 const VALID_FORMATS = new Set<ExportFormat>(['parquet', 'csv', 'jsonl']);
+const VALID_INTERVALS = new Set<CandleInterval>([
+  '1s',
+  '5s',
+  '15s',
+  '1m',
+  '5m',
+  '15m',
+  '1h',
+]);
 
 /**
  * Parse flexible time bounds from HTTP/WS query parameters:
@@ -93,6 +105,8 @@ export interface ServerDeps {
   normalizeLatency: LatencyTracker;
   emitLatency: LatencyTracker;
   throughput: ThroughputCounter;
+  basis: BasisTracker;
+  parquetWorker: ParquetWriterWorker;
   liveHub: LiveWsHub;
   replayServer: ReplayWsServer;
 }
@@ -164,8 +178,10 @@ export async function createServer(deps: ServerDeps): Promise<FastifyInstance> {
         recvToEmit: deps.emitLatency.snapshot(),
       },
       venues: deps.adapters.map((a) => a.getHealth()),
+      basis: deps.basis.snapshot(),
       liveWs: deps.liveHub.getStats(),
       buffer: deps.buffer.getStats(),
+      parquetWorker: deps.parquetWorker.getStats(),
       storage,
       usage: deps.meter.getSummary(),
     };
@@ -188,6 +204,69 @@ export async function createServer(deps: ServerDeps): Promise<FastifyInstance> {
       files,
       buffer: deps.buffer.getStats(),
     };
+  });
+
+  app.get<{
+    Querystring: {
+      venue?: string;
+      symbol?: string;
+      base?: string;
+      interval?: string;
+      start?: string;
+      end?: string;
+      limit?: string;
+      apiKey?: string;
+    };
+  }>('/v1/candles', async (req, reply) => {
+    const apiKey = resolveApiKey(req.headers['x-api-key'], req.query.apiKey);
+    if (!isAuthorized(apiKey)) {
+      return reply.code(401).send({ error: 'Invalid API key' });
+    }
+
+    const intervalRaw = (req.query.interval?.trim().toLowerCase() ||
+      '1m') as CandleInterval;
+    if (!VALID_INTERVALS.has(intervalRaw)) {
+      return reply.code(400).send({
+        error: 'Invalid interval. Expected 1s, 5s, 15s, 1m, 5m, 15m, or 1h.',
+      });
+    }
+
+    const limitParsed = Number.parseInt(req.query.limit || '200', 10);
+    const limit = Number.isFinite(limitParsed)
+      ? Math.max(1, Math.min(2_000, limitParsed))
+      : 200;
+
+    let query: SliceQuery;
+    try {
+      query = parseSliceQuery(req.query);
+    } catch (err) {
+      return reply.code(400).send({
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+
+    const startedHr = process.hrtime.bigint();
+    const candles = await deps.queryEngine.queryCandles(
+      query,
+      intervalRaw,
+      limit,
+    );
+    const queryMs =
+      Math.round(Number(process.hrtime.bigint() - startedHr) / 10_000) / 100;
+
+    const payload = {
+      interval: intervalRaw,
+      query: req.query,
+      queryMs,
+      count: candles.length,
+      candles,
+    };
+    const byteLen = Buffer.byteLength(JSON.stringify(payload), 'utf8');
+    deps.meter.record(apiKey, 'candles_json', byteLen, candles.length, true);
+    reply.header('X-Minibento-Bytes', String(byteLen));
+    reply.header('X-Minibento-Rows', String(candles.length));
+    reply.header('X-Minibento-Query-Ms', String(queryMs));
+    return payload;
   });
 
   app.get<{

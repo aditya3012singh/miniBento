@@ -712,6 +712,7 @@
     <div class="top-right">
       <nav class="top-links">
         <a href="/metrics" target="_blank">metrics</a>
+        <a href="/v1/candles?symbol=BTC-USDT&interval=1m" target="_blank">candles</a>
         <a href="/v1/schema" target="_blank">schema</a>
         <a href="/v1/usage" target="_blank">usage</a>
       </nav>
@@ -755,7 +756,7 @@
               <th class="num">Price</th>
               <th class="num">Size</th>
               <th>Side</th>
-              <th class="num">Lat (µs)</th>
+              <th class="num">Lat (<span style="text-transform:none">µs</span>)</th>
               <th class="num">Trade ID</th>
               <th class="num">Seq</th>
             </tr>
@@ -768,6 +769,10 @@
 
       <footer class="status-strip">
         <div id="venueStrip" style="display:flex;flex-wrap:wrap;min-width:0;"></div>
+        <div class="feed-chip" id="basisChip" title="Live cross-venue basis: Binance BTC-USDT minus Coinbase BTC-USD">
+          <span class="faint">BASIS</span>
+          <span id="basisVal">—</span>
+        </div>
         <span class="footnote">CB = Coinbase · BN = Binance · BTC-USD ≠ BTC-USDT · side = aggressor</span>
       </footer>
     </section>
@@ -955,6 +960,8 @@
                 <tr><td>Disk Usage</td><td id="stBytes">0 B</td></tr>
                 <tr><td>Last Flush</td><td id="stLastFlush">—</td></tr>
                 <tr><td>Last Flush Duration</td><td id="stFlushMs">—</td></tr>
+                <tr><td>Parquet Writer</td><td id="stWorker">worker_threads</td></tr>
+                <tr><td>Worker Encode / Jobs</td><td id="stWorkerStats">—</td></tr>
               </tbody>
             </table>
           </div>
@@ -1231,6 +1238,15 @@
           </div>
         `).join('');
 
+        if (m.basis && m.basis.spreadUsd !== null && m.basis.spreadBps !== null) {
+          const sign = Number(m.basis.spreadUsd) >= 0 ? '+' : '';
+          const bpsSign = m.basis.spreadBps >= 0 ? '+' : '';
+          document.getElementById('basisVal').textContent =
+            `${sign}$${m.basis.spreadUsd} (${bpsSign}${m.basis.spreadBps} bps)`;
+        } else {
+          document.getElementById('basisVal').textContent = '—';
+        }
+
         const key = document.getElementById('qApiKey').value.trim() || 'demo';
         document.getElementById('meterKeyLabel').textContent = key;
         const bucket = m.usage.perKey[key];
@@ -1265,6 +1281,11 @@
         document.getElementById('stBytes').textContent = fmtBytes(m.storage.totalBytesOnDisk);
         document.getElementById('stLastFlush').textContent = m.buffer.lastFlushAt ? m.buffer.lastFlushAt.slice(11, 19) + 'Z' : '—';
         document.getElementById('stFlushMs').textContent = m.buffer.lastFlushAt ? `${m.buffer.lastFlushDurationMs} ms` : '—';
+        if (m.parquetWorker) {
+          document.getElementById('stWorker').textContent = m.parquetWorker.enabled ? 'worker_threads' : 'main thread';
+          document.getElementById('stWorkerStats').textContent =
+            `${m.parquetWorker.lastEncodeMs} ms / ${m.parquetWorker.jobsCompleted} (r=${m.parquetWorker.restarts})`;
+        }
 
         document.getElementById('stPartCount').textContent = m.storage.partitions.length;
         document.getElementById('stPartitions').innerHTML = m.storage.partitions.length > 0

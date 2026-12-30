@@ -4,10 +4,16 @@ import {
   type WrittenParquetFile,
 } from './parquet.js';
 
+export type ParquetBatchWriter = (
+  dataDir: string,
+  ticks: NormalizedTradeTick[],
+) => Promise<WrittenParquetFile[]>;
+
 export interface BatchBufferOptions {
   dataDir: string;
   maxRows: number;
   flushIntervalMs: number;
+  writer?: ParquetBatchWriter;
   onFlush?: (files: WrittenParquetFile[], flushDurationMs: number) => void;
   onError?: (err: unknown) => void;
 }
@@ -80,9 +86,10 @@ export class TickBatchBuffer {
     this.stats.pendingRows = 0;
 
     const startedHr = process.hrtime.bigint();
+    const writer = this.options.writer ?? writePartitionedParquet;
     const promise = (async () => {
       try {
-        const files = await writePartitionedParquet(this.options.dataDir, batch);
+        const files = await writer(this.options.dataDir, batch);
         const durationMs =
           Math.round(Number(process.hrtime.bigint() - startedHr) / 10_000) / 100;
 
