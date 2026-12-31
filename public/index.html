@@ -221,10 +221,107 @@
     }
 
     @media (max-width: 1020px) {
-      body { overflow: auto; height: auto; }
+      html, body { overflow: auto; height: auto; }
+      .topbar {
+        height: auto;
+        flex: 0 0 auto;
+        flex-wrap: wrap;
+        padding: 0;
+        gap: 0;
+        overflow-x: visible;
+      }
+      .brand-group {
+        order: 1;
+        padding: 8px 12px;
+      }
+      .top-right {
+        order: 2;
+        padding: 8px 12px;
+        margin-left: auto;
+      }
+      .telemetry {
+        order: 3;
+        width: 100%;
+        height: auto;
+        border-top: 1px solid var(--border);
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+      }
+      .stat {
+        padding: 6px 10px;
+        height: auto;
+      }
+      .stat:first-child { border-left: none; }
       .shell { grid-template-columns: 1fr; }
       .inspector { border-left: none !important; border-top: 1px solid var(--border); }
-      .tape-scroll { max-height: 460px; }
+      .tape-scroll {
+        max-height: 55vh;
+        -webkit-overflow-scrolling: touch;
+      }
+      .replay-scroll {
+        max-height: 300px;
+        -webkit-overflow-scrolling: touch;
+      }
+    }
+
+    @media (max-width: 640px) {
+      .schema-ver { display: none; }
+      .brand-group { padding: 8px 10px; }
+      .top-right { padding: 8px 10px; gap: 8px; }
+      .top-links { gap: 7px; font-size: 10px; }
+      .live-indicator { padding-left: 8px; }
+
+      .telemetry {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        overflow-x: visible;
+      }
+      .stat {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 1px;
+        padding: 6px 8px;
+        border-bottom: 1px solid var(--border);
+      }
+      .stat:nth-child(4n+1) { border-left: none; }
+      .stat .k { font-size: 9px; }
+      .stat .v { font-size: 11px; }
+
+      .pane-bar {
+        height: auto;
+        flex: 0 0 auto;
+        flex-wrap: wrap;
+        padding: 8px 10px;
+        gap: 6px;
+      }
+      .bar-actions { flex-wrap: wrap; gap: 6px; }
+      .seg-btn { height: 28px; padding: 0 8px; font-size: 10.5px; }
+      button.btn { height: 28px; padding: 0 10px; }
+
+      .col-hide-sm { display: none; }
+      table.grid { font-size: 10.5px; }
+      table.grid thead th { padding: 6px 6px; font-size: 9.5px; }
+      table.grid tbody td { padding: 4px 6px; height: 26px; }
+
+      .status-strip { flex-direction: column; align-items: stretch; }
+      #venueStrip { display: flex; flex-direction: column; }
+      .feed-chip {
+        border-right: none;
+        border-bottom: 1px solid var(--border);
+        padding: 5px 10px;
+        flex-wrap: wrap;
+      }
+      .feed-err { max-width: 100%; }
+      .footnote {
+        margin-left: 0;
+        padding: 5px 10px;
+        font-size: 9.5px;
+      }
+
+      .tab-bar { height: 40px; flex: 0 0 40px; }
+      .field select, .field input { height: 32px; font-size: 13px; }
+      .btn-row button.btn { height: 32px; }
+      .est-table .bar-track { width: 52px; margin: 0 6px; }
     }
 
     /* ── Left Pane: Live Tape ──────────────────────────────────── */
@@ -752,13 +849,13 @@
             <tr>
               <th>ts_event (UTC)</th>
               <th>Venue</th>
-              <th>Symbol</th>
+              <th class="col-hide-sm">Symbol</th>
               <th class="num">Price</th>
               <th class="num">Size</th>
               <th>Side</th>
               <th class="num">Lat (<span style="text-transform:none">µs</span>)</th>
-              <th class="num">Trade ID</th>
-              <th class="num">Seq</th>
+              <th class="num col-hide-sm">Trade ID</th>
+              <th class="num col-hide-sm">Seq</th>
             </tr>
           </thead>
           <tbody id="liveBody">
@@ -1080,13 +1177,13 @@
         tr.innerHTML = `
           <td class="dim">${fmtNsTime(t.ts_event)}</td>
           <td><span class="venue-tag venue-${t.venue}" title="${t.venue}">${shortVenue(t.venue)}</span></td>
-          <td>${t.symbol}</td>
+          <td class="col-hide-sm">${t.symbol}</td>
           <td class="num">${t.price}</td>
           <td class="num dim">${t.size}</td>
           <td class="side-${t.side}">${t.side}</td>
           <td class="num dim">${t.ingest_to_emit_us ?? '-'}</td>
-          <td class="num faint">${t.trade_id}</td>
-          <td class="num faint">${t.sequence}</td>
+          <td class="num faint col-hide-sm">${t.trade_id}</td>
+          <td class="num faint col-hide-sm">${t.sequence}</td>
         `;
         body.prepend(tr);
         while (body.children.length > MAX_LIVE) body.lastElementChild.remove();
